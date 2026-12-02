@@ -28,6 +28,16 @@ brew upgrade oci-context
 | `preview` | Run a repo's dev server detached, one per git worktree. |
 | `secretspec` | Fork release of SecretSpec with composable provider workflows and Vault/OpenBao support. |
 
+## Casks
+
+| Cask | Purpose |
+| --- | --- |
+| `rejig` | Tiling window manager for macOS on native Spaces. Installs `Rejig.app` and the `rejig` command. |
+
+```bash
+brew install --cask adrianmross/tap/rejig
+```
+
 Most formulae build from tagged source releases. The `matrix` formula installs
 prebuilt release archives for macOS and Linux so users do not need a local Rust
 build for normal installs. The archive includes `matrix`, `matrix-enter`, and
