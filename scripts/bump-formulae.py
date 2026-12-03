@@ -38,7 +38,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-FORMULA_DIR = Path(__file__).resolve().parent.parent / "Formula"
+ROOT = Path(__file__).resolve().parent.parent
+FORMULA_DIR = ROOT / "Formula"
+CASK_DIR = ROOT / "Casks"
 
 # Both url shapes. The version is captured so it can be swapped wholesale; the rest of the
 # path (asset name, platform triple) is preserved verbatim.
@@ -50,6 +52,12 @@ URL_RE = re.compile(
 )
 SHA_RE = re.compile(r'^(?P<indent>[ \t]*)sha256[ \t]+"(?P<sha>[0-9a-f]{64})"[ \t]*$', re.MULTILINE)
 SEMVER_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
+# A cask pins the version on its own line and interpolates it into one url.
+CASK_VERSION_RE = re.compile(r'^(?P<indent>[ \t]*)version[ \t]+"(?P<version>[^"]+)"[ \t]*$', re.MULTILINE)
+CASK_URL_RE = re.compile(
+    r'^[ \t]*url[ \t]+"(?P<url>https://github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+)/[^"]*#\{version\}[^"]*)"',
+    re.MULTILINE,
+)
 
 
 def ssl_context() -> ssl.SSLContext:
@@ -142,9 +150,34 @@ def url_exists(url: str) -> bool:
         return True  # transient network trouble is not proof the asset is missing
 
 
+def bump_cask(path: Path, text: str, apply: bool) -> tuple[str, str] | None:
+    """A cask: one `version` line, one url that interpolates it, one sha256."""
+    version_m, url_m, shas = CASK_VERSION_RE.search(text), CASK_URL_RE.search(text), SHA_RE.findall(text)
+    if not version_m or not url_m or len(shas) != 1:
+        print(f"  {path.name}: not a single-url versioned cask; skipping", file=sys.stderr)
+        return None
+    current = version_m["version"]
+    latest = latest_stable_tag(url_m["owner"], url_m["repo"])
+    if not latest or latest.lstrip("v") == current:
+        return None
+    new = latest.lstrip("v")
+    asset = url_m["url"].replace("#{version}", new)
+    if not url_exists(asset):
+        raise RuntimeError(f"asset not found: {asset}")
+    updated = CASK_VERSION_RE.sub(lambda m: f'{m["indent"]}version "{new}"', text, count=1)
+    updated = SHA_RE.sub(lambda m: f'{m["indent"]}sha256 "{sha256_of(asset)}"', updated, count=1)
+    if ruby_syntax_ok(text) is True and ruby_syntax_ok(updated) is False:
+        raise RuntimeError("rewrite did not parse as ruby; not written")
+    if apply:
+        path.write_text(updated)
+    return f"v{current}", latest
+
+
 def bump(path: Path, apply: bool) -> tuple[str, str] | None:
     """Returns (old_tag, new_tag) when an update was available."""
     text = path.read_text()
+    if path.parent == CASK_DIR:
+        return bump_cask(path, text, apply)
     matches = list(URL_RE.finditer(text))
     if not matches:
         return None  # hand-shaped formula; not ours to touch
@@ -202,7 +235,7 @@ def main() -> int:
 
     changed: list[str] = []
     failed: list[str] = []
-    for path in sorted(FORMULA_DIR.glob("*.rb")):
+    for path in sorted([*FORMULA_DIR.glob("*.rb"), *CASK_DIR.glob("*.rb")]):
         if args.only and path.stem != args.only:
             continue
         try:
