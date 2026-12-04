@@ -1,6 +1,6 @@
 cask "rejig" do
-  version "0.3.1"
-  sha256 "390fe1dcae95e9a5c443209b9899979734c580a5f19e71891c4c2fe4396ff149"
+  version "0.4.0"
+  sha256 "bf07ea442213b09c87fe88ec4f3a3098cb6e6418cf4cd707aee091ed93e975b4"
 
   url "https://github.com/adrianmross/rejig/releases/download/v#{version}/Rejig.zip"
   name "Rejig"
